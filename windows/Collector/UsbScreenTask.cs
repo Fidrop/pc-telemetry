@@ -10,12 +10,14 @@ internal static class UsbScreenTask
     private static string Sid => WindowsIdentity.GetCurrent().User!.Value;
     private static string Name => $"PC Telemetry USB Screen {Sid}";
 
-    private static dynamic TaskFolder()
+    private static dynamic Scheduler()
     {
         dynamic service = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service", true)!)!;
         service.Connect();
-        return service.GetFolder(@"\");
+        return service;
     }
+
+    private static dynamic TaskFolder() => Scheduler().GetFolder(@"\");
 
     internal static bool Exists()
     {
@@ -85,6 +87,52 @@ internal static class UsbScreenTask
         catch (COMException ex) when (ex.HResult == unchecked((int)0x8004130B)) { } // Already stopped.
         folder.DeleteTask(Name, 0);
         Registry.CurrentUser.DeleteSubKeyTree(UsbScreenSync.PreferenceKey, false);
+    }
+
+    internal static async Task<bool> TestAsync(bool wake, string? unboundAdb)
+    {
+        // Use the same limited account as the startup task, including for a user-selected adb.exe.
+        // A separate on-demand task can run while the shutdown listener is active.
+        dynamic scheduler = Scheduler();
+        dynamic folder = scheduler.GetFolder(@"\");
+        var collector = Path.Combine(AppContext.BaseDirectory, "Collector.exe");
+        dynamic definition;
+        if (unboundAdb is null) definition = folder.GetTask(Name).Definition;
+        else
+        {
+            definition = scheduler.NewTask(0);
+            definition.XmlText = Definition(Sid, collector, unboundAdb);
+        }
+        ConfigureTestDefinition(definition, collector, wake, unboundAdb is not null);
+        var name = $"PC Telemetry USB test {Guid.NewGuid():N}";
+        dynamic task = folder.RegisterTaskDefinition(name, definition, 2, Sid, null, 2, null);
+        try
+        {
+            task.Run(null);
+            for (var i = 0; i < 140; i++)
+            {
+                await Task.Delay(250);
+                int result = task.LastTaskResult;
+                if ((int)task.State == 3 && result != 0x41303) return result == 0;
+            }
+            task.Stop(0);
+            throw new TimeoutException("手机测试超时，请检查 USB 连接和调试授权。");
+        }
+        finally { folder.DeleteTask(name, 0); }
+    }
+
+    internal static void ConfigureTestDefinition(dynamic definition, string collector, bool wake, bool allowUnbound)
+    {
+        definition.Triggers.Clear();
+        definition.Settings.ExecutionTimeLimit = "PT30S";
+        dynamic action = definition.Actions.Item(1);
+        action.Path = collector; // A saved binding may point at an older portable release.
+        const string parameter = "\"$(Arg0)\"";
+        string arguments = action.Arguments;
+        if (!arguments.EndsWith(parameter, StringComparison.Ordinal))
+            throw new InvalidDataException("无法读取 USB 联动配置，请重新绑定手机。");
+        action.Arguments = arguments[..^parameter.Length] + (wake ? "test-wake" : "test-sleep") +
+            (allowUnbound ? " --allow-unbound" : "");
     }
 
     internal static string? FindAdb()

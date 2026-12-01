@@ -37,6 +37,23 @@ internal static class UsbScreenTests
         wakeSucceeds = false;
         check("Failed wake can retry without dismissing keyguard", !await sync.WakeAsync(serial, default) && calls.Count == 2);
 
+        calls.Clear();
+        check("A missing binding never falls back to another phone",
+            !await sync.TestAsync(null, true, false, default) && calls.Count == 0);
+        check("Bound screen test respects a failed wake", !await sync.TestAsync(serial, true, false, default));
+        usb = "OTHER";
+        calls.Clear();
+        check("Bound sleep test rejects a different USB phone",
+            !await sync.TestAsync(serial, false, false, default) && calls.SequenceEqual(new[] { "-d get-serialno" }));
+        calls.Clear();
+        check("One-off sleep uses the sole USB phone",
+            await sync.TestAsync(null, false, true, default) && calls[^1] == "-s OTHER shell input keyevent KEYCODE_SLEEP");
+        wakeSucceeds = true;
+        check("One-off wake dismisses keyguard", await sync.TestAsync(null, true, true, default) &&
+            calls[^1] == "-s OTHER shell wm dismiss-keyguard");
+        var failedSleep = new UsbScreenSync((args, _) => Task.FromResult(args[0] == "-d" ? serial : null));
+        check("A rejected sleep command reports failure", !await failedSleep.TestAsync(serial, false, false, default));
+
         // Let the actual Windows scheduler parse the definition without registering a boot task.
         dynamic scheduler = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service", true)!)!;
         scheduler.Connect();
@@ -50,5 +67,15 @@ internal static class UsbScreenTests
         check("Scheduler preserves executable paths and the explicit device-binding argument",
             (string)task.Actions.Item(1).Path == @"C:\PC & tools\Collector.exe" &&
             (string)task.Actions.Item(1).Arguments == "--usb-screen-sync \"C:\\Android & tools\\adb.exe\" \"$(Arg0)\"");
+        foreach (var bound in new[] { true, false })
+        {
+            task.XmlText = UsbScreenTask.Definition(sid, @"C:\Old\Collector.exe", @"C:\Android & tools\adb.exe");
+            UsbScreenTask.ConfigureTestDefinition(task, @"C:\New\Collector.exe", wake: bound, allowUnbound: !bound);
+            check("Manual task has no startup triggers and uses the current Collector and configured ADB",
+                (int)task.Triggers.Count == 0 && (string)task.Settings.ExecutionTimeLimit == "PT30S" &&
+                (string)task.Actions.Item(1).Path == @"C:\New\Collector.exe" &&
+                (string)task.Actions.Item(1).Arguments == "--usb-screen-sync \"C:\\Android & tools\\adb.exe\" " +
+                    (bound ? "test-wake" : "test-sleep --allow-unbound"));
+        }
     }
 }

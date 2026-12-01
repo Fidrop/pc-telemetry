@@ -63,7 +63,9 @@ internal sealed class CollectorTrayContext : ApplicationContext
             }
         };
         menu.Items.Add(startup);
-        var usbScreen = new ToolStripMenuItem("USB 手机随电脑开关屏");
+        var usbMenu = new ToolStripMenuItem("USB 手机随电脑开关屏");
+        var usbScreen = new ToolStripMenuItem("启用开关屏联动");
+        usbMenu.DropDownItems.Add(usbScreen);
         menu.Opening += (_, _) =>
         {
             try { usbScreen.Checked = UsbScreenTask.Exists(); }
@@ -71,20 +73,14 @@ internal sealed class CollectorTrayContext : ApplicationContext
         };
         usbScreen.Click += async (_, _) =>
         {
-            usbScreen.Enabled = false;
+            usbMenu.Enabled = false;
             try
             {
                 if (UsbScreenTask.Exists()) UsbScreenTask.Disable();
                 else
                 {
-                    var adb = UsbScreenTask.FindAdb();
-                    if (adb is null)
-                    {
-                        using var picker = new OpenFileDialog { Title = "选择 Android SDK Platform-Tools 中的 adb.exe",
-                            Filter = "Android Debug Bridge (adb.exe)|adb.exe", FileName = "adb.exe" };
-                        if (picker.ShowDialog() != DialogResult.OK) return;
-                        adb = picker.FileName;
-                    }
+                    var adb = ChooseAdb();
+                    if (adb is null) return;
                     icon?.ShowBalloonTip(5000, "正在绑定 USB 手机", "请在手机上允许这台电脑进行 USB 调试。", ToolTipIcon.Info);
                     var serial = await UsbScreenTask.EnableAsync(adb);
                     MessageBox.Show($"已绑定 USB 手机 {serial}。开机时会唤醒并收起无密码锁屏，正常关机或重启时会熄屏。", "PC Telemetry");
@@ -92,9 +88,12 @@ internal sealed class CollectorTrayContext : ApplicationContext
                 usbScreen.Checked = UsbScreenTask.Exists();
             }
             catch (Exception ex) { MessageBox.Show("无法设置 USB 屏幕联动。\n" + ex.Message, "PC Telemetry"); }
-            finally { usbScreen.Enabled = true; }
+            finally { usbMenu.Enabled = true; }
         };
-        menu.Items.Add(usbScreen);
+        usbMenu.DropDownItems.Add(new ToolStripSeparator());
+        usbMenu.DropDownItems.Add("测试解锁", null, async (_, _) => await TestUsbScreenAsync(usbMenu, true));
+        usbMenu.DropDownItems.Add("测试息屏", null, async (_, _) => await TestUsbScreenAsync(usbMenu, false));
+        menu.Items.Add(usbMenu);
         menu.Items.Add("移除全部配对", null, (_, _) =>
         {
             if (MessageBox.Show("移除所有手机的配对凭据？", "PC Telemetry",
@@ -118,6 +117,33 @@ internal sealed class CollectorTrayContext : ApplicationContext
                 $"PC Telemetry · {runtime.Telemetry.ConnectionCount} connected";
         };
         timer.Start();
+    }
+
+    private static string? ChooseAdb()
+    {
+        if (UsbScreenTask.FindAdb() is { } adb) return adb;
+        using var picker = new OpenFileDialog { Title = "选择 Android SDK Platform-Tools 中的 adb.exe",
+            Filter = "Android Debug Bridge (adb.exe)|adb.exe", FileName = "adb.exe" };
+        return picker.ShowDialog() == DialogResult.OK ? picker.FileName : null;
+    }
+
+    private static async Task TestUsbScreenAsync(ToolStripMenuItem menu, bool wake)
+    {
+        menu.Enabled = false;
+        var title = wake ? "测试解锁" : "测试息屏";
+        try
+        {
+            var bound = UsbScreenTask.Exists();
+            var adb = bound ? null : ChooseAdb();
+            if (!bound && adb is null) return;
+            bool sent = await UsbScreenTask.TestAsync(wake, adb);
+            var message = sent
+                ? (wake ? "已发送亮屏和解锁指令，请查看手机。有密码时仍需在手机上验证。" : "已发送息屏指令，请查看手机屏幕。")
+                : (bound ? "请确认只连接了已绑定的手机，并检查 USB 调试授权。" : "请用数据线连接一台手机，并在手机上允许 USB 调试。");
+            MessageBox.Show(sent ? message : "测试未成功。" + message, title);
+        }
+        catch (Exception ex) { MessageBox.Show(ex.Message, title); }
+        finally { menu.Enabled = true; }
     }
 
     private bool ShowDriverSetup(string directory)

@@ -96,10 +96,32 @@ internal sealed class UsbScreenSync(Func<string[], CancellationToken, Task<strin
         return await adb(["-s", serial, "shell", "wm", "dismiss-keyguard"], token) is not null;
     }
 
-    internal async Task SleepAsync(string serial, CancellationToken token)
+    internal async Task<bool> SleepAsync(string serial, CancellationToken token)
     {
-        if (await UsbSerialAsync(token) == serial)
-            await adb(["-s", serial, "shell", "input", "keyevent", "KEYCODE_SLEEP"], token);
+        return await UsbSerialAsync(token) == serial &&
+            await adb(["-s", serial, "shell", "input", "keyevent", "KEYCODE_SLEEP"], token) is not null;
+    }
+
+    internal static async Task<int> RunTestAsync(string executable, bool wake, bool allowUnbound)
+    {
+        try
+        {
+            using var preference = Registry.CurrentUser.OpenSubKey(PreferenceKey);
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            var screen = new UsbScreenSync((args, token) => RunAdbAsync(executable, args, token));
+            return await screen.TestAsync(preference?.GetValue("Serial") as string, wake, allowUnbound, deadline.Token) ? 0 : 1;
+        }
+        catch (Exception ex) when (ex is IOException or Win32Exception or OperationCanceledException or UnauthorizedAccessException)
+        {
+            return 1;
+        }
+    }
+
+    internal async Task<bool> TestAsync(string? serial, bool wake, bool allowUnbound, CancellationToken token)
+    {
+        if (serial is null && allowUnbound) serial = await UsbSerialAsync(token);
+        if (string.IsNullOrEmpty(serial)) return false;
+        return wake ? await WakeAsync(serial, token) : await SleepAsync(serial, token);
     }
 
     private static async Task<string?> RunAdbAsync(string executable, string[] arguments, CancellationToken token)

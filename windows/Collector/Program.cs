@@ -7,6 +7,9 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args is ["--usb-screen-sync", var tool, "test-wake" or "test-sleep", ..] && Path.IsPathFullyQualified(tool))
+            return UsbScreenSync.RunTestAsync(tool, args[2] == "test-wake", args is [_, _, _, "--allow-unbound"])
+                .GetAwaiter().GetResult();
         if (args is ["--usb-screen-sync", var adb, ..] && args.Length <= 3 && Path.IsPathFullyQualified(adb))
             return UsbScreenSync.RunAsync(adb, args.Length == 3 && args[2] == "bind").GetAwaiter().GetResult();
         if (args.Length == 0 || args.Contains("--tray"))
