@@ -42,7 +42,7 @@ if (Test-Path "$root/docs/engine-control-report.md") {
 if (Test-Path "$root/docs/microphone-report.md") {
     Copy-Item "$root/docs/microphone-report.md" "$folder/拾音条与灵敏度说明.md"
 }
-foreach ($report in @('windows-security-report.md', 'paired-devices-report.md', 'driver-setup-report.md', 'ui-polish-report.md', 'release-1.0.0.md')) {
+foreach ($report in @('windows-security-report.md', 'paired-devices-report.md', 'driver-setup-report.md', 'ui-polish-report.md', 'release-1.0.0.md', "release-$androidVersion.md")) {
     if (Test-Path "$root/docs/$report") { Copy-Item "$root/docs/$report" "$folder/$report" }
 }
 if (Test-Path "$root/docs/ui-polish-report.md") {

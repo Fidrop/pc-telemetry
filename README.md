@@ -1,5 +1,5 @@
-# PC Telemetry v1.0.0
-Windows Collector + Android Dashboard，提供SPORT/HUD仪表、设备配对与勾选重连、时钟电量、引擎交互和可选拾音。下载见[GitHub Release](https://github.com/Fidrop/pc-telemetry/releases/latest)，验证见[1.0.0发布记录](docs/release-1.0.0.md)，实机与性能限制见[已知问题](docs/known-issues.md)。
+# PC Telemetry v1.0.1
+Windows Collector 和 Android Dashboard 提供 SPORT/HUD 仪表、三套 SPORT 布局、可选拾音，以及 USB 手机随电脑开关屏。[下载正式版](https://github.com/Fidrop/pc-telemetry/releases/latest) · [1.0.1 更新说明](docs/release-1.0.1.md) · [已知问题](docs/known-issues.md)
 
 项目公开仓库 https://github.com/Fidrop/pc-telemetry ，可匿名访问及克隆main分支，接续说明见docs/handoff.md。
 
@@ -47,4 +47,4 @@ Windows x64，安装.NET8 SDK（global.json约束8.0.4xx功能带）后，在Pow
 
 预览构建：scripts/publish-windows.ps1、scripts/build-android.ps1；运行scripts/package-deliverables.ps1生成带许可与校验的交付ZIP。工作集与模拟器帧耗时未达最终目标，请阅读已知问题。
 
-正式版构建：`scripts/build-android.ps1 -Configuration Release`；正式交付：`scripts/package-deliverables.ps1 -WindowsDirectory artifacts/PC-Telemetry-Windows-1.0.0 -AndroidConfiguration Release`。详细复现及签名说明见[1.0.0发布记录](docs/release-1.0.0.md)。
+构建 Android 正式版使用 `scripts/build-android.ps1 -Configuration Release`。执行 `scripts/publish-windows.ps1 -Destination artifacts/PC-Telemetry-Windows-1.0.1` 后，可以用 `scripts/package-deliverables.ps1 -WindowsDirectory artifacts/PC-Telemetry-Windows-1.0.1 -AndroidConfiguration Release` 生成完整运行包。

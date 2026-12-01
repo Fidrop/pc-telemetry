@@ -1,11 +1,11 @@
-# PC Telemetry 1.0.0 使用说明
+# PC Telemetry 1.0.1 使用说明
 
 ## 安装
 Windows 10/11 x64：完整解压Windows便携包，双击Collector.exe，程序进入系统托盘。整个目录需要保留；无需另装.NET。当前版本未签名，系统可能提示未知发布者，请先核对随附SHA256。
 
-Android 10及以上：将PC-Telemetry-1.0.0-release.apk传到手机，允许文件管理器安装后打开。APK为Release构建，关闭调试标记，沿用已有签名，可覆盖Preview 9/11并保留配对。当前证书仍为既有开发证书，面向应用商店的生产签名迁移尚未配置。
+Android 10 及以上可安装 `PC-Telemetry-1.0.1-release.apk`。APK 沿用既有签名，可覆盖安装 1.0.0 和 1.0.1 预览版并保留配对。
 
-Windows和Android的正式发布版本统一为1.0.0。PC端功能与Preview 10相同，手机端包含已确认的SPORT/HUD与分页设置优化；已知性能和实机验证限制继续保留。
+Windows 和 Android 的版本均为 1.0.1。本版加入 SPORT 布局预设，以及 Windows 托盘中的 USB 手机屏幕联动和手动测试。
 
 ### 首次开启 CPU 温度
 正常启动PC端会请求管理员授权。没有可用PawnIO驱动时，首次启动弹出“开启CPU温度采集”：点击“安装并继续”，程序联网下载官方PawnIO 2.2.0，验证完整性与数字签名后安装；成功后自动开始采集。下载阶段可取消；安装阶段请等待完成。
@@ -32,7 +32,7 @@ SPORT 指针独立平滑移动，数字直接反映采样值。打开「设置 �
 
 托盘菜单可启用当前用户登录自启；移动便携目录后应重新设置自启。退出请使用托盘菜单“退出”。网络地址或网络类型改变后重启Collector，再检查连接地址。
 
-### USB 手机随电脑开关屏（Windows 1.0.1 预览版）
+### USB 手机随电脑开关屏（Windows 1.0.1）
 
 手机用数据线直连电脑，在 Android 开发者选项中打开「USB 调试」。在电脑上安装或解压 Google 官方 [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools)，保留整个工具目录。
 
