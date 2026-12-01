@@ -75,6 +75,7 @@ try
     Check("Autostart can be disabled", !registration.Enabled);
 }
 finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(registryPath, false); }
+await UsbScreenTests.RunAsync(Check);
 SensorValue Sensor(string name, string type, double? value) => new("fixture/" + name, name, type, value);
 var cpu = new[] { Sensor("CPU Core #1", "Load", 10), Sensor("CPU Total", "Load", 42),
     Sensor("CPU Package", "Temperature", 55), Sensor("CPU Core #1", "Temperature", 80) };

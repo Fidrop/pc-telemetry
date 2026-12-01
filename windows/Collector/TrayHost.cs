@@ -63,6 +63,38 @@ internal sealed class CollectorTrayContext : ApplicationContext
             }
         };
         menu.Items.Add(startup);
+        var usbScreen = new ToolStripMenuItem("USB 手机随电脑开关屏");
+        menu.Opening += (_, _) =>
+        {
+            try { usbScreen.Checked = UsbScreenTask.Exists(); }
+            catch (Exception ex) { usbScreen.ToolTipText = ex.Message; }
+        };
+        usbScreen.Click += async (_, _) =>
+        {
+            usbScreen.Enabled = false;
+            try
+            {
+                if (UsbScreenTask.Exists()) UsbScreenTask.Disable();
+                else
+                {
+                    var adb = UsbScreenTask.FindAdb();
+                    if (adb is null)
+                    {
+                        using var picker = new OpenFileDialog { Title = "选择 Android SDK Platform-Tools 中的 adb.exe",
+                            Filter = "Android Debug Bridge (adb.exe)|adb.exe", FileName = "adb.exe" };
+                        if (picker.ShowDialog() != DialogResult.OK) return;
+                        adb = picker.FileName;
+                    }
+                    icon?.ShowBalloonTip(5000, "正在绑定 USB 手机", "请在手机上允许这台电脑进行 USB 调试。", ToolTipIcon.Info);
+                    var serial = await UsbScreenTask.EnableAsync(adb);
+                    MessageBox.Show($"已绑定 USB 手机 {serial}。开机时会唤醒并收起无密码锁屏，正常关机或重启时会熄屏。", "PC Telemetry");
+                }
+                usbScreen.Checked = UsbScreenTask.Exists();
+            }
+            catch (Exception ex) { MessageBox.Show("无法设置 USB 屏幕联动。\n" + ex.Message, "PC Telemetry"); }
+            finally { usbScreen.Enabled = true; }
+        };
+        menu.Items.Add(usbScreen);
         menu.Items.Add("移除全部配对", null, (_, _) =>
         {
             if (MessageBox.Show("移除所有手机的配对凭据？", "PC Telemetry",
