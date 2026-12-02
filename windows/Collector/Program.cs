@@ -7,6 +7,7 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args is ["--usb-phone-view"]) return UsbPhoneView.Run();
         if (args is ["--usb-screen-sync", var tool, "test-wake" or "test-sleep", ..] && Path.IsPathFullyQualified(tool))
             return UsbScreenSync.RunTestAsync(tool, args[2] == "test-wake", args is [_, _, _, "--allow-unbound"])
                 .GetAwaiter().GetResult();

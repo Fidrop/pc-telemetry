@@ -55,6 +55,7 @@ internal static class UsbScreenTests
         check("A rejected sleep command reports failure", !await failedSleep.TestAsync(serial, false, false, default));
 
         await CheckPowerTransitionsAsync(check, serial);
+        CheckPhoneView(check, serial);
 
         // Let the actual Windows scheduler parse the definition without registering a boot task.
         dynamic scheduler = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service", true)!)!;
@@ -80,6 +81,31 @@ internal static class UsbScreenTests
                 (string)task.Actions.Item(1).Path == @"C:\New\Collector.exe" &&
                 (string)task.Actions.Item(1).Arguments == "--usb-screen-sync \"C:\\Android & tools\\adb.exe\" " +
                     (bound ? "test-wake" : "test-sleep --allow-unbound"));
+        }
+    }
+
+    private static void CheckPhoneView(Action<string, bool> check, string serial)
+    {
+        check("Phone viewer uses the only USB phone when unbound", UsbPhoneView.SelectSerial(null, serial) == serial);
+        foreach (var target in new string?[] { null, "OTHER" })
+        {
+            try
+            {
+                UsbPhoneView.SelectSerial(serial, target);
+                check("Phone viewer rejects an absent or different USB phone", false);
+            }
+            catch (IOException) { check("Phone viewer rejects an absent or different USB phone", true); }
+        }
+        const string path = @"C:\Phone tools\scrcpy.exe";
+        const string adb = @"C:\Phone tools\adb.exe";
+        var screen = UsbPhoneView.BuildStartInfo(path, adb, serial, PhoneViewMode.Screen);
+        check("Screen mirroring enables control and disables audio", screen.ArgumentList.SequenceEqual(new[]
+            { "--serial=" + serial, "--no-audio" }) && screen.Environment["ADB"] == adb);
+        foreach (var (mode, facing) in new[] { (PhoneViewMode.FrontCamera, "front"), (PhoneViewMode.RearCamera, "back") })
+        {
+            var camera = UsbPhoneView.BuildStartInfo(path, adb, serial, mode);
+            check("Camera opens the requested lens without control or microphone", camera.ArgumentList.SequenceEqual(new[]
+                { "--serial=" + serial, "--no-audio", "--video-source=camera", "--camera-facing=" + facing, "--no-control" }));
         }
     }
 

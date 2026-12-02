@@ -84,7 +84,7 @@ internal sealed class UsbScreenSync(Func<string[], CancellationToken, Task<strin
 
     }
 
-    private async Task<string?> UsbSerialAsync(CancellationToken token)
+    internal async Task<string?> UsbSerialAsync(CancellationToken token)
     {
         // -d selects a physical USB transport and fails on ambiguous or unauthorized devices.
         var serial = await adb(["-d", "get-serialno"], token);
@@ -127,7 +127,7 @@ internal sealed class UsbScreenSync(Func<string[], CancellationToken, Task<strin
         return wake ? await WakeAsync(serial, token) : await SleepAsync(serial, token);
     }
 
-    private static async Task<string?> RunAdbAsync(string executable, string[] arguments, CancellationToken token)
+    internal static async Task<string?> RunAdbAsync(string executable, string[] arguments, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         var start = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true,

@@ -94,6 +94,11 @@ internal sealed class CollectorTrayContext : ApplicationContext
         usbMenu.DropDownItems.Add("测试解锁", null, async (_, _) => await TestUsbScreenAsync(usbMenu, true));
         usbMenu.DropDownItems.Add("测试息屏", null, async (_, _) => await TestUsbScreenAsync(usbMenu, false));
         menu.Items.Add(usbMenu);
+        menu.Items.Add("USB 手机屏幕与相机", null, (_, _) =>
+        {
+            try { UsbPhoneView.OpenFromTray(); }
+            catch (Exception ex) { MessageBox.Show("无法打开 USB 手机屏幕与相机。\n" + ex.Message, "PC Telemetry"); }
+        });
         menu.Items.Add("移除全部配对", null, (_, _) =>
         {
             if (MessageBox.Show("移除所有手机的配对凭据？", "PC Telemetry",
