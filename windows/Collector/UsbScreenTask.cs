@@ -177,6 +177,7 @@ internal static class UsbScreenTask
         directories.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Android", "Sdk", "platform-tools"));
         directories.AddRange((Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator));
+        directories.Add(Path.Combine(AppContext.BaseDirectory, "scrcpy"));
         return directories.Select(dir => dir.Trim().Trim('"')).Where(Path.IsPathFullyQualified)
             .Select(dir => Path.Combine(dir, "adb.exe")).FirstOrDefault(File.Exists);
     }

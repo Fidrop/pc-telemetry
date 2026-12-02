@@ -1,0 +1,27 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="PC Telemetry" Manufacturer="PC Telemetry" Version="$(var.ProductVersion)"
+           UpgradeCode="{AC23C660-FC8F-43E1-BB8F-E99F71365D8E}" Scope="perMachine"
+           InstallerVersion="500" Codepage="65001">
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of PC Telemetry is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="CollectorIcon" SourceFile="$(var.SourceDir)\Assets\PcTelemetry.ico" />
+    <Property Id="ARPPRODUCTICON" Value="CollectorIcon" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/Fidrop/pc-telemetry" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="PC Telemetry" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcut" Guid="{6A50E0E8-219F-4E2D-A26E-F5759253D152}" Bitness="always64">
+        <Shortcut Id="LaunchCollector" Name="PC Telemetry" Target="[INSTALLFOLDER]Collector.exe"
+                  WorkingDirectory="INSTALLFOLDER" Icon="CollectorIcon" />
+        <RegistryValue Root="HKLM" Key="Software\PC Telemetry\Installer" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <Feature Id="Collector" Title="PC Telemetry" Level="1">
+      <Files Include="$(var.SourceDir)\**" Directory="INSTALLFOLDER" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+  </Package>
+</Wix>

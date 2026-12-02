@@ -12,7 +12,6 @@ internal sealed class UsbPhoneView : Form
         Text = "请连接已授权 USB 调试的手机，然后选择要打开的画面。" };
     private readonly FlowLayoutPanel buttons = new() { AutoSize = true, WrapContents = false };
     private readonly Button stop = new() { Text = "关闭画面", AutoSize = true, Enabled = false };
-    private readonly Button download = new() { Text = "下载 scrcpy", AutoSize = true };
     private Process? active;
     private Task? completion;
     private bool switching;
@@ -39,7 +38,8 @@ internal sealed class UsbPhoneView : Form
             return 0;
         }
         ApplicationConfiguration.Initialize();
-        using var window = new UsbPhoneView();
+        using var branding = new Icon(BrandAssets.IconPath);
+        using var window = new UsbPhoneView { Icon = branding };
         Application.Run(window);
         return 0;
     }
@@ -63,18 +63,6 @@ internal sealed class UsbPhoneView : Form
         AddMode("前置相机", PhoneViewMode.FrontCamera);
         AddMode("后置相机", PhoneViewMode.RearCamera);
         buttons.Controls.Add(stop);
-        buttons.Controls.Add(download);
-        bool installed = ScrcpyPackage.Find() is not null;
-        download.Visible = !installed;
-        if (!installed) status.Text = "首次使用请点击「下载 scrcpy」。";
-        download.Click += async (_, _) => await RunActionAsync(async () =>
-        {
-            status.Text = "正在从 GitHub 下载并校验 scrcpy…";
-            using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-            await ScrcpyPackage.InstallAsync(deadline.Token);
-            status.Text = "scrcpy 已就绪。请连接已授权 USB 调试的手机，然后选择画面。";
-            download.Hide();
-        });
         stop.Click += async (_, _) => await RunActionAsync(async () =>
         {
             await StopAsync();
@@ -104,10 +92,10 @@ internal sealed class UsbPhoneView : Form
         switching = true;
         buttons.Enabled = false;
         try { await action(); }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or Win32Exception or InvalidOperationException or
-            OperationCanceledException or UnauthorizedAccessException or HttpRequestException)
+        catch (Exception ex) when (ex is IOException or Win32Exception or InvalidOperationException or
+            OperationCanceledException or UnauthorizedAccessException)
         {
-            status.Text = ex is OperationCanceledException ? "操作超时，请检查 USB 连接或下载网络后重试。" : ex.Message;
+            status.Text = ex is OperationCanceledException ? "USB 操作超时，请检查连接后重试。" : ex.Message;
         }
         finally
         {
@@ -119,9 +107,11 @@ internal sealed class UsbPhoneView : Form
 
     private async Task OpenAsync(PhoneViewMode mode)
     {
-        var directory = ScrcpyPackage.Find() ?? throw new IOException("请先点击「下载 scrcpy」。");
+        var directory = Path.Combine(AppContext.BaseDirectory, "scrcpy");
         var executable = Path.Combine(directory, "scrcpy.exe");
         var adb = Path.Combine(directory, "adb.exe");
+        if (!File.Exists(executable) || !File.Exists(adb) || !File.Exists(Path.Combine(directory, "scrcpy-server")))
+            throw new IOException("程序文件不完整，请重新安装或完整解压 PC Telemetry。");
         status.Text = "正在检查 USB 连接…";
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var usb = new UsbScreenSync((args, token) => UsbScreenSync.RunAdbAsync(adb, args, token));

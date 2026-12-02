@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
 $env:DOTNET_ROOT = Join-Path $projectRoot '.tools/dotnet'
-$executable = Join-Path $projectRoot 'windows/Collector/bin/Release/net8.0-windows/Collector.exe'
+$executable = Join-Path $projectRoot 'windows/Collector/bin/Release/net8.0-windows10.0.19041.0/win-x64/Collector.exe'
 if (-not (Test-Path $executable)) { throw 'Build Windows Collector first' }
 $directory = Join-Path $projectRoot ('runtime/android-live-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 New-Item -ItemType Directory -Path $directory -Force | Out-Null

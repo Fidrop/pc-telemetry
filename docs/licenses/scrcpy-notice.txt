@@ -1,0 +1,8 @@
+PC Telemetry invokes unmodified Genymobile scrcpy 5.0.1 binaries as a separate process.
+Original distribution: https://github.com/Genymobile/scrcpy/releases/tag/v5.0.1
+Source and build configuration: https://github.com/Genymobile/scrcpy/tree/v5.0.1
+scrcpy license: Apache License 2.0. See LICENSE.txt in this directory.
+
+The Windows distribution includes third-party libraries and Android Platform Tools.
+Upstream dependency build scripts: https://github.com/Genymobile/scrcpy/tree/v5.0.1/app/deps
+Android Debug Bridge source: https://android.googlesource.com/platform/packages/modules/adb/

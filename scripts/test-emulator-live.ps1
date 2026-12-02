@@ -12,7 +12,7 @@ $pipe = [IO.Pipes.NamedPipeServerStream]::new($pipeName, [IO.Pipes.PipeDirection
     [IO.Pipes.PipeTransmissionMode]::Byte, [IO.Pipes.PipeOptions]::Asynchronous -bor [IO.Pipes.PipeOptions]::CurrentUserOnly)
 $hostProcess = $null
 try {
-    $hostExe = Join-Path $projectRoot 'tests/Collector.Tests/bin/Release/net8.0-windows/Collector.Tests.exe'
+    $hostExe = Join-Path $projectRoot 'tests/Collector.Tests/bin/Release/net8.0-windows10.0.19041.0/Collector.Tests.exe'
     $hostProcess = Start-Process -FilePath $hostExe -WindowStyle Hidden -PassThru -ArgumentList @('--pairing-host', $pipeName) -RedirectStandardOutput "$directory/host.out.txt" -RedirectStandardError "$directory/host.err.txt"
     $connected = $pipe.WaitForConnectionAsync()
     if (-not $connected.Wait(20000)) { throw 'Pairing fixture did not connect' }

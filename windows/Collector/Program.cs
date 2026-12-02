@@ -16,7 +16,7 @@ public static class Program
         if (args.Length == 0 || args.Contains("--tray"))
         {
             if (!Elevation.IsAdministrator()) return Elevation.Restart(args);
-            try { return TrayHost.Run(args.Where(arg => arg != "--tray").ToArray()); }
+            try { return TrayHost.Run(args.Where(arg => arg != "--tray").ToArray(), showWindow: args.Length == 0); }
             catch (Exception ex)
             {
                 Console.Error.WriteLine($"Collector tray stopped: {ex.GetType().Name}: {ex.Message}");

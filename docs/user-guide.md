@@ -1,7 +1,7 @@
 # PC Telemetry 1.0.1 使用说明
 
 ## 安装
-Windows 10/11 x64：完整解压Windows便携包，双击Collector.exe，程序进入系统托盘。整个目录需要保留；无需另装.NET。当前版本未签名，系统可能提示未知发布者，请先核对随附SHA256。
+Windows 10 2004 或更高版本、Windows 11 x64：运行 MSI 安装包后，从开始菜单打开「PC Telemetry」。便携版也可完整解压后运行 Collector.exe。两种版本均附 .NET、WinUI 和 scrcpy。当前版本未签名，系统可能提示未知发布者，请先核对随附 SHA-256。
 
 Android 10 及以上可安装 `PC-Telemetry-1.0.1-release.apk`。APK 沿用既有签名，可覆盖安装 1.0.0 和 1.0.1 预览版并保留配对。
 
@@ -32,6 +32,8 @@ SPORT 指针独立平滑移动，数字直接反映采样值。打开「设置 �
 
 托盘菜单可启用当前用户登录自启；移动便携目录后应重新设置自启。退出请使用托盘菜单“退出”。网络地址或网络类型改变后重启Collector，再检查连接地址。
 
+Windows 主界面左侧可切换「采集概览」「设备与配对」「USB 手机」和「系统设置」。关闭主界面后，采集继续在托盘运行。要再次查看，右击托盘图标选择「打开主界面」，也可双击托盘图标。
+
 ### USB 手机随电脑开关屏（Windows 1.0.1）
 
 手机用数据线直连电脑，在 Android 开发者选项中打开「USB 调试」。在电脑上安装或解压 Google 官方 [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools)，保留整个工具目录。
@@ -50,7 +52,7 @@ Windows 1.0.2 预览版还会在电脑进入睡眠、S0 现代待机或休眠时
 
 ### USB 手机屏幕与相机（Windows 1.0.2 预览版）
 
-连接手机并授权 USB 调试后，右击 Collector 托盘图标，打开「USB 手机屏幕与相机」。首次点击「下载 scrcpy」会从 GitHub 获取官方 Windows x64 包并校验。也可以把官方包完整解压到 Collector.exe 旁的 `scrcpy` 文件夹。[scrcpy 官方下载](https://github.com/Genymobile/scrcpy/releases)
+连接手机并授权 USB 调试后，从主界面的「USB 手机」打开「屏幕与相机」，也可以右击托盘图标进入。Windows 安装包和便携包已内置 scrcpy。
 
 - 「手机屏幕」打开独立窗口，可用鼠标、键盘操作手机。手机启用了密码时，仍按手机系统的规则解锁。
 - 「前置相机」和「后置相机」用于预览镜头。点另一个按钮即可切换，一次显示一个画面。相机预览需要 Android 12 或更新版本，并取决于手机对 USB 调试相机预览的支持。

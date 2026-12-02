@@ -14,6 +14,7 @@ try {
         -p:NuGetLockFilePath=packages.publish.lock.json -p:RestoreLockedMode=true `
         -p:PublishSingleFile=false -p:PublishTrimmed=false -o $outputPath
     if ($LASTEXITCODE -ne 0) { throw 'Windows portable publish failed' }
+    & "$PSScriptRoot/bundle-scrcpy.ps1" -WindowsFolder $outputPath
     Copy-Item "$root/docs/user-guide.md" "$outputPath/使用说明.md"
     Copy-Item "$root/docs/known-issues.md" "$outputPath/已知问题.md"
     Write-Output "Self-contained Windows x64 folder: $outputPath"

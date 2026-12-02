@@ -4,12 +4,21 @@ namespace PcTelemetry;
 
 public static class TrayHost
 {
-    public static int Run(string[] args)
+    public static int Run(string[] args, bool showWindow = false)
     {
         ApplicationConfiguration.Initialize();
         var options = Options.Parse(args) with { Lan = true };
-        using var context = new CollectorTrayContext(options);
-        Application.Run(context);
+        WinRT.ComWrappersSupport.InitializeComWrappers();
+        CollectorDesktopApp? app = null;
+        Microsoft.UI.Xaml.Application.Start(_ =>
+        {
+            var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+            SynchronizationContext.SetSynchronizationContext(new Microsoft.UI.Dispatching.DispatcherQueueSynchronizationContext(dispatcher));
+            app = new CollectorDesktopApp(options, showWindow);
+        });
+        using var context = app?.Context;
+        if (app?.StartupError is { } error) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error);
+        if (context is null) return 1;
         if (context.RestartRequested)
         {
             var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "Collector.exe"))
@@ -22,6 +31,37 @@ public static class TrayHost
     }
 }
 
+public sealed partial class CollectorDesktopApp : Microsoft.UI.Xaml.Application
+{
+    private readonly Options options;
+    private readonly bool showWindow;
+    internal CollectorTrayContext? Context { get; private set; }
+    internal Exception? StartupError { get; private set; }
+
+    internal CollectorDesktopApp(Options options, bool showWindow)
+    {
+        this.options = options;
+        this.showWindow = showWindow;
+        InitializeComponent();
+    }
+
+    protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
+    {
+        try
+        {
+            Context = new CollectorTrayContext(options);
+            Context.ThreadExit += (_, _) => Exit();
+            if (showWindow) Context.OpenMainWindow();
+        }
+        catch (Exception ex)
+        {
+            StartupError = ex;
+            if (Context is { } context) context.ExitThread();
+            else Exit();
+        }
+    }
+}
+
 internal sealed class CollectorTrayContext : ApplicationContext
 {
     private readonly CollectorRuntime runtime;
@@ -29,86 +69,52 @@ internal sealed class CollectorTrayContext : ApplicationContext
     private readonly NotifyIcon icon;
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 1000 };
     private readonly ToolStripMenuItem status = new("正在启动");
+    private readonly ToolStripMenuItem startup;
+    private readonly ToolStripMenuItem usbScreen;
     private readonly Task execution = Task.CompletedTask;
     private readonly StartupRegistration startupRegistration = new(Registry.CurrentUser,
         Path.Combine(AppContext.BaseDirectory, "Collector.exe"));
-    private Form? pairingForm;
+    private readonly Options options;
+    private readonly Icon brandIcon;
+    private CollectorMainWindow? mainWindow;
     public int ExitCode { get; private set; }
     public bool RestartRequested { get; private set; }
     private bool driverDialogOpen;
 
     public CollectorTrayContext(Options options)
     {
+        this.options = options;
         runtime = new CollectorRuntime(options);
         var menu = new ContextMenuStrip();
         status.Enabled = false;
         menu.Items.Add(status);
-        menu.Items.Add("打开配对信息", null, (_, _) => ShowPairing(options.Port));
-        menu.Items.Add("温度采集驱动", null, (_, _) =>
-        {
-            if (driverDialogOpen) return;
-            if (ShowDriverSetup(options.Directory)) { RestartRequested = true; ExitThread(); }
-        });
-        var startup = new ToolStripMenuItem("开机自启") { Checked = startupRegistration.Enabled };
-        startup.Click += (_, _) =>
-        {
-            try
-            {
-                startupRegistration.SetEnabled(!startup.Checked);
-                startup.Checked = startupRegistration.Enabled;
-            }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
-            {
-                MessageBox.Show("无法修改当前用户的开机自启设置。", "PC Telemetry");
-            }
-        };
+        menu.Items.Add("打开主界面", null, (_, _) => OpenMainWindow());
+        menu.Items.Add("打开配对信息", null, (_, _) => OpenMainWindow(startPairing: true));
+        menu.Items.Add("温度采集驱动", null, (_, _) => OpenDriverSetup());
+        startup = new ToolStripMenuItem("开机自启") { Checked = startupRegistration.Enabled };
+        startup.Click += (_, _) => SetStartup(!startup.Checked);
         menu.Items.Add(startup);
         var usbMenu = new ToolStripMenuItem("USB 手机随电脑开关屏");
-        var usbScreen = new ToolStripMenuItem("启用开关屏联动");
+        usbScreen = new ToolStripMenuItem("启用开关屏联动");
         usbMenu.DropDownItems.Add(usbScreen);
         menu.Opening += (_, _) =>
         {
             try { usbScreen.Checked = UsbScreenTask.Exists(); }
             catch (Exception ex) { usbScreen.ToolTipText = ex.Message; }
         };
-        usbScreen.Click += async (_, _) =>
-        {
-            usbMenu.Enabled = false;
-            try
-            {
-                if (UsbScreenTask.Exists()) UsbScreenTask.Disable();
-                else
-                {
-                    var adb = ChooseAdb();
-                    if (adb is null) return;
-                    icon?.ShowBalloonTip(5000, "正在绑定 USB 手机", "请在手机上允许这台电脑进行 USB 调试。", ToolTipIcon.Info);
-                    var serial = await UsbScreenTask.EnableAsync(adb);
-                    MessageBox.Show($"已绑定 USB 手机 {serial}。开机或从睡眠、休眠唤醒时会亮屏，电脑进入睡眠、休眠、关机或重启时会发送息屏指令。", "PC Telemetry");
-                }
-                usbScreen.Checked = UsbScreenTask.Exists();
-            }
-            catch (Exception ex) { MessageBox.Show("无法设置 USB 屏幕联动。\n" + ex.Message, "PC Telemetry"); }
-            finally { usbMenu.Enabled = true; }
-        };
+        usbScreen.Click += async (_, _) => await ToggleUsbAsync();
         usbMenu.DropDownItems.Add(new ToolStripSeparator());
-        usbMenu.DropDownItems.Add("测试解锁", null, async (_, _) => await TestUsbScreenAsync(usbMenu, true));
-        usbMenu.DropDownItems.Add("测试息屏", null, async (_, _) => await TestUsbScreenAsync(usbMenu, false));
+        usbMenu.DropDownItems.Add("测试解锁", null, async (_, _) => await TestUsbScreenAsync(true));
+        usbMenu.DropDownItems.Add("测试息屏", null, async (_, _) => await TestUsbScreenAsync(false));
         menu.Items.Add(usbMenu);
-        menu.Items.Add("USB 手机屏幕与相机", null, (_, _) =>
-        {
-            try { UsbPhoneView.OpenFromTray(); }
-            catch (Exception ex) { MessageBox.Show("无法打开 USB 手机屏幕与相机。\n" + ex.Message, "PC Telemetry"); }
-        });
-        menu.Items.Add("移除全部配对", null, (_, _) =>
-        {
-            if (MessageBox.Show("移除所有手机的配对凭据？", "PC Telemetry",
-                MessageBoxButtons.YesNo) == DialogResult.Yes) runtime.Pairing.RevokeAll();
-        });
+        menu.Items.Add("USB 手机屏幕与相机", null, (_, _) => OpenPhoneView());
+        menu.Items.Add("移除全部配对", null, (_, _) => RevokePairings());
         menu.Items.Add("退出", null, (_, _) => ExitThread());
-        icon = new NotifyIcon { Icon = SystemIcons.Application, Text = "PC Telemetry", Visible = true,
+        brandIcon = new Icon(BrandAssets.IconPath);
+        icon = new NotifyIcon { Icon = brandIcon, Text = "PC Telemetry", Visible = true,
             ContextMenuStrip = menu };
-        icon.DoubleClick += (_, _) => ShowPairing(options.Port);
-        try { UsbScreenTask.RefreshForCurrentCollector(); }
+        icon.DoubleClick += (_, _) => OpenMainWindow();
+        try { if (options.Samples == 0) UsbScreenTask.RefreshForCurrentCollector(); }
         catch (Exception ex)
         {
             icon.ShowBalloonTip(6000, "USB 屏幕联动更新失败", ex.Message, ToolTipIcon.Warning);
@@ -125,6 +131,7 @@ internal sealed class CollectorTrayContext : ApplicationContext
                 (runtime.Addresses.Count > 0 ? "私有局域网" : "仅本机，请检查网络配置文件");
             icon.Text = execution.IsFaulted ? "PC Telemetry · 服务异常" :
                 $"PC Telemetry · {runtime.Telemetry.ConnectionCount} connected";
+            if (mainWindow?.AppWindow.IsVisible == true) mainWindow.Refresh();
         };
         timer.Start();
     }
@@ -137,9 +144,91 @@ internal sealed class CollectorTrayContext : ApplicationContext
         return picker.ShowDialog() == DialogResult.OK ? picker.FileName : null;
     }
 
-    private static async Task TestUsbScreenAsync(ToolStripMenuItem menu, bool wake)
+    private bool usbBusy;
+    internal CollectorRuntime Runtime => runtime;
+    internal int Port => options.Port;
+    internal bool IsFaulted => execution.IsFaulted;
+    internal bool StartupEnabled => startup.Checked;
+    internal bool UsbEnabled => usbScreen.Checked;
+    internal bool UsbBusy => usbBusy;
+
+    internal void OpenMainWindow(bool startPairing = false)
     {
-        menu.Enabled = false;
+        if (driverDialogOpen) return;
+        try { usbScreen.Checked = UsbScreenTask.Exists(); }
+        catch (Exception ex) { usbScreen.ToolTipText = ex.Message; }
+        mainWindow ??= new CollectorMainWindow(this);
+        mainWindow.AppWindow.Show();
+        mainWindow.Activate();
+        if (startPairing) mainWindow.StartPairing();
+        mainWindow.Refresh();
+    }
+
+    internal void SetStartup(bool enabled)
+    {
+        try
+        {
+            startupRegistration.SetEnabled(enabled);
+            startup.Checked = startupRegistration.Enabled;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        {
+            MessageBox.Show("无法修改当前用户的开机自启设置。", "PC Telemetry");
+        }
+        mainWindow?.Refresh();
+    }
+
+    internal void OpenDriverSetup()
+    {
+        if (!driverDialogOpen && ShowDriverSetup(options.Directory))
+        {
+            RestartRequested = true;
+            ExitThread();
+        }
+        mainWindow?.RefreshSettings();
+    }
+
+    internal void OpenPhoneView()
+    {
+        try { UsbPhoneView.OpenFromTray(); }
+        catch (Exception ex) { MessageBox.Show("无法打开 USB 手机屏幕与相机。\n" + ex.Message, "PC Telemetry"); }
+    }
+
+    internal void RevokePairings()
+    {
+        if (MessageBox.Show("移除所有手机的配对凭据？", "PC Telemetry",
+            MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+        runtime.Pairing.RevokeAll();
+        mainWindow?.EndPairing();
+    }
+
+    internal async Task ToggleUsbAsync()
+    {
+        if (usbBusy) return;
+        usbBusy = true;
+        mainWindow?.Refresh();
+        try
+        {
+            if (UsbScreenTask.Exists()) UsbScreenTask.Disable();
+            else
+            {
+                var adb = ChooseAdb();
+                if (adb is null) return;
+                icon.ShowBalloonTip(5000, "正在绑定 USB 手机", "请在手机上允许这台电脑进行 USB 调试。", ToolTipIcon.Info);
+                var serial = await UsbScreenTask.EnableAsync(adb);
+                MessageBox.Show($"已绑定 USB 手机 {serial}。电脑开机或唤醒时会亮屏，睡眠、休眠或关机时会息屏。", "PC Telemetry");
+            }
+            usbScreen.Checked = UsbScreenTask.Exists();
+        }
+        catch (Exception ex) { MessageBox.Show("无法设置 USB 屏幕联动。\n" + ex.Message, "PC Telemetry"); }
+        finally { usbBusy = false; mainWindow?.Refresh(); }
+    }
+
+    internal async Task TestUsbScreenAsync(bool wake)
+    {
+        if (usbBusy) return;
+        usbBusy = true;
+        mainWindow?.Refresh();
         var title = wake ? "测试解锁" : "测试息屏";
         try
         {
@@ -153,7 +242,7 @@ internal sealed class CollectorTrayContext : ApplicationContext
             MessageBox.Show(sent ? message : "测试未成功。" + message, title);
         }
         catch (Exception ex) { MessageBox.Show(ex.Message, title); }
-        finally { menu.Enabled = true; }
+        finally { usbBusy = false; mainWindow?.Refresh(); }
     }
 
     private bool ShowDriverSetup(string directory)
@@ -179,47 +268,10 @@ internal sealed class CollectorTrayContext : ApplicationContext
         }
     }
 
-    private void ShowPairing(int port)
-    {
-        if (driverDialogOpen) return;
-        if (pairingForm is not null) { pairingForm.Activate(); return; }
-        var window = runtime.Pairing.OpenWindow();
-        var form = new Form { Text = "PC Telemetry · 首次配对", Width = 700, Height = 420,
-            StartPosition = FormStartPosition.CenterScreen, MaximizeBox = false };
-        var content = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(20),
-            ColumnCount = 1, RowCount = 6 };
-        content.Controls.Add(new Label { Text = "在手机上核对下方完整证书指纹，再输入一次性配对码。",
-            AutoSize = true });
-        content.Controls.Add(new TextBox { Text = runtime.Identity.Fingerprint, ReadOnly = true,
-            Dock = DockStyle.Fill, Multiline = true, Height = 55 });
-        content.Controls.Add(new Label { Text = window.Code, Font = new Font(SystemFonts.DefaultFont.FontFamily, 30),
-            AutoSize = true });
-        var remaining = new Label { AutoSize = true };
-        content.Controls.Add(remaining);
-        var endpoints = runtime.Addresses.Count == 0 ? "无私有网络地址，当前仅监听127.0.0.1。" :
-            string.Join(Environment.NewLine, runtime.Addresses.Select(address => $"wss://{address}:{port}/v1/stream"));
-        content.Controls.Add(new TextBox { Text = endpoints, ReadOnly = true, Multiline = true,
-            Dock = DockStyle.Fill, Height = 60 });
-        content.Controls.Add(new Label { Text = "手机与电脑应处于同一私有局域网。更改网络配置后请重启Collector。",
-            AutoSize = true });
-        form.Controls.Add(content);
-        var countdown = new System.Windows.Forms.Timer { Interval = 1000 };
-        countdown.Tick += (_, _) => remaining.Text = runtime.Pairing.WindowActive
-            ? $"有效期剩余 {Math.Max(0, (int)(window.ExpiresAt - DateTimeOffset.UtcNow).TotalSeconds)} 秒"
-            : "配对码已使用、过期或失败次数达到上限。关闭后重新打开可获取新码。";
-        countdown.Start();
-        form.FormClosed += (_, _) =>
-        {
-            countdown.Dispose(); runtime.Pairing.CloseWindow(); pairingForm = null;
-        };
-        pairingForm = form;
-        form.Show();
-    }
-
     protected override void ExitThreadCore()
     {
         timer.Stop();
-        pairingForm?.Close();
+        mainWindow?.CloseForExit();
         cancellation.Cancel();
         try { execution.GetAwaiter().GetResult(); }
         catch (OperationCanceledException) { }
@@ -231,6 +283,7 @@ internal sealed class CollectorTrayContext : ApplicationContext
         runtime.DisposeAsync().AsTask().GetAwaiter().GetResult();
         icon.Visible = false;
         icon.Dispose();
+        brandIcon.Dispose();
         timer.Dispose();
         cancellation.Dispose();
         base.ExitThreadCore();

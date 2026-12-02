@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
 $localDotnet = Join-Path $projectRoot '.tools/dotnet'
 if (Test-Path $localDotnet) { $env:DOTNET_ROOT = $localDotnet }
-$executable = if ($ExecutablePath) { (Resolve-Path -LiteralPath $ExecutablePath).Path } else { Join-Path $projectRoot 'windows/Collector/bin/Release/net8.0-windows/Collector.exe' }
+$executable = if ($ExecutablePath) { (Resolve-Path -LiteralPath $ExecutablePath).Path } else { Join-Path $projectRoot 'windows/Collector/bin/Release/net8.0-windows10.0.19041.0/win-x64/Collector.exe' }
 if (-not (Test-Path $executable)) { throw 'Run build-windows.ps1 first' }
 $directory = Join-Path $projectRoot ('runtime/live-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 New-Item -ItemType Directory -Path $directory -Force | Out-Null
