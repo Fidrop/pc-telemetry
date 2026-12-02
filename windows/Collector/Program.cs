@@ -22,7 +22,7 @@ public static class Program
                 Console.Error.WriteLine($"Collector tray stopped: {ex.GetType().Name}: {ex.Message}");
                 if (args.Contains("--samples")) Console.Error.WriteLine(ex.StackTrace);
                 if (args.Contains("--samples")) return 1;
-                MessageBox.Show("无法启动Collector。请检查端口、配置或是否已经运行。\n" + ex.Message, "PC Telemetry");
+                MessageBox.Show("PC Telemetry 无法启动。\n\n" + ex.Message, "PC Telemetry");
                 return 1;
             }
         }

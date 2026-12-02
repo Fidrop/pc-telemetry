@@ -12,9 +12,9 @@
     <SelfContained>false</SelfContained>
     <ApplicationIcon>Assets/PcTelemetry.ico</ApplicationIcon>
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
-    <Version>1.0.2-preview3</Version>
-    <FileVersion>1.0.18.0</FileVersion>
-    <InformationalVersion>1.0.2-preview3</InformationalVersion>
+    <Version>1.0.2-preview4</Version>
+    <FileVersion>1.0.19.0</FileVersion>
+    <InformationalVersion>1.0.2-preview4</InformationalVersion>
   </PropertyGroup>
   <ItemGroup>
     <Content Update="Assets/PcTelemetry.ico;Assets/PcTelemetry.png" CopyToOutputDirectory="PreserveNewest" />
@@ -24,4 +24,14 @@
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
+  <Target Name="PublishCollectorXamlResources" AfterTargets="ComputeFilesToPublish">
+    <ItemGroup>
+      <ResolvedFileToPublish Include="$(TargetDir)$(TargetName).pri"
+                             RelativePath="$(TargetName).pri" CopyToPublishDirectory="PreserveNewest"
+                             ExcludeFromSingleFile="true" />
+      <ResolvedFileToPublish Include="$(TargetDir)App.xbf"
+                             RelativePath="App.xbf" CopyToPublishDirectory="PreserveNewest"
+                             ExcludeFromSingleFile="true" />
+    </ItemGroup>
+  </Target>
 </Project>

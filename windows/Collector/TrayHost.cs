@@ -8,6 +8,9 @@ public static class TrayHost
     {
         ApplicationConfiguration.Initialize();
         var options = Options.Parse(args) with { Lan = true };
+        if (!File.Exists(Path.Combine(AppContext.BaseDirectory, "Collector.pri")) ||
+            !File.Exists(Path.Combine(AppContext.BaseDirectory, "App.xbf")))
+            throw new InvalidDataException("缺少 WinUI 界面资源。请重新运行完整安装包，或完整解压便携包。");
         WinRT.ComWrappersSupport.InitializeComWrappers();
         CollectorDesktopApp? app = null;
         Microsoft.UI.Xaml.Application.Start(_ =>
