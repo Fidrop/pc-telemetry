@@ -9,6 +9,7 @@ internal static class UsbScreenTask
 {
     private static string Sid => WindowsIdentity.GetCurrent().User!.Value;
     private static string Name => $"PC Telemetry USB Screen {Sid}";
+    private const string TaskVersion = "2";
 
     private static dynamic Scheduler()
     {
@@ -32,6 +33,7 @@ internal static class UsbScreenTask
         // The task neither stores a password nor requests an elevated token.
         return $"""
             <Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+              <RegistrationInfo><Version>{TaskVersion}</Version></RegistrationInfo>
               <Triggers>
                 <BootTrigger><Enabled>true</Enabled></BootTrigger>
                 <LogonTrigger><Enabled>true</Enabled><UserId>{SecurityElement.Escape(sid)}</UserId></LogonTrigger>
@@ -83,10 +85,41 @@ internal static class UsbScreenTask
         dynamic folder = TaskFolder();
         dynamic task = folder.GetTask(Name);
         task.Enabled = false;
-        try { task.Stop(0); }
-        catch (COMException ex) when (ex.HResult == unchecked((int)0x8004130B)) { } // Already stopped.
+        Stop(task);
         folder.DeleteTask(Name, 0);
         Registry.CurrentUser.DeleteSubKeyTree(UsbScreenSync.PreferenceKey, false);
+    }
+
+    internal static void RefreshForCurrentCollector()
+    {
+        using var preference = Registry.CurrentUser.OpenSubKey(UsbScreenSync.PreferenceKey);
+        if (preference?.GetValue("Serial") is not string { Length: > 0 }) return;
+
+        dynamic folder = TaskFolder();
+        dynamic task;
+        try { task = folder.GetTask(Name); }
+        catch (COMException ex) when (ex.HResult == unchecked((int)0x80070002)) { return; }
+        catch (FileNotFoundException) { return; }
+        if (!(bool)task.Enabled) return;
+
+        dynamic definition = task.Definition;
+        dynamic action = definition.Actions.Item(1);
+        var collector = Path.Combine(AppContext.BaseDirectory, "Collector.exe");
+        if ((string)definition.RegistrationInfo.Version != TaskVersion ||
+            !string.Equals((string)action.Path, collector, StringComparison.OrdinalIgnoreCase))
+        {
+            action.Path = collector;
+            definition.RegistrationInfo.Version = TaskVersion;
+            task = folder.RegisterTaskDefinition(Name, definition, 4, Sid, null, 2, null);
+            Stop(task);
+        }
+        if ((int)task.State == 3) task.Run("listen");
+    }
+
+    private static void Stop(dynamic task)
+    {
+        try { task.Stop(0); }
+        catch (COMException ex) when (ex.HResult == unchecked((int)0x8004130B)) { } // Already stopped.
     }
 
     internal static async Task<bool> TestAsync(bool wake, string? unboundAdb)

@@ -54,6 +54,8 @@ internal static class UsbScreenTests
         var failedSleep = new UsbScreenSync((args, _) => Task.FromResult(args[0] == "-d" ? serial : null));
         check("A rejected sleep command reports failure", !await failedSleep.TestAsync(serial, false, false, default));
 
+        await CheckPowerTransitionsAsync(check, serial);
+
         // Let the actual Windows scheduler parse the definition without registering a boot task.
         dynamic scheduler = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service", true)!)!;
         scheduler.Connect();
@@ -64,6 +66,8 @@ internal static class UsbScreenTests
             (int)task.Triggers.Count == 2 && (int)task.Triggers.Item(1).Type == 8 &&
             (int)task.Triggers.Item(2).Type == 9 && (int)task.Principal.LogonType == 2 &&
             (int)task.Principal.RunLevel == 0 && (string)task.Settings.ExecutionTimeLimit == "PT0S");
+        check("New scheduled tasks carry the sleep and resume listener version",
+            (string)task.RegistrationInfo.Version == "2");
         check("Scheduler preserves executable paths and the explicit device-binding argument",
             (string)task.Actions.Item(1).Path == @"C:\PC & tools\Collector.exe" &&
             (string)task.Actions.Item(1).Arguments == "--usb-screen-sync \"C:\\Android & tools\\adb.exe\" \"$(Arg0)\"");
@@ -77,5 +81,52 @@ internal static class UsbScreenTests
                 (string)task.Actions.Item(1).Arguments == "--usb-screen-sync \"C:\\Android & tools\\adb.exe\" " +
                     (bound ? "test-wake" : "test-sleep --allow-unbound"));
         }
+    }
+
+    private static async Task CheckPowerTransitionsAsync(Action<string, bool> check, string serial)
+    {
+        var commands = new List<string>();
+        var usb = serial;
+        var usbMissing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var screen = new UsbScreenSync((args, _) =>
+        {
+            if (args[0] != "-d")
+            {
+                commands.Add(args[^1]);
+                return Task.FromResult<string?>("");
+            }
+            if (usb.Length != 0) return Task.FromResult<string?>(usb);
+            usbMissing.TrySetResult();
+            return Task.FromResult<string?>(null);
+        });
+        using var power = new UsbScreenPower(screen, serial);
+        var now = DateTime.UtcNow;
+        using (var registration = new UsbSuspendResumeNotifications(power))
+        {
+            check("Windows accepts suspend and resume callback registration", true);
+        }
+        await power.Change(UsbScreenPowerState.Awake, now, sendCommand: false);
+        check("Updating the saved listener leaves the phone screen alone", commands.Count == 0);
+        await power.Change(UsbScreenPowerState.Suspended, now.AddSeconds(1));
+        await power.Change(UsbScreenPowerState.Suspended, now.AddSeconds(2));
+        check("Duplicate sleep signals only send one screen-off command", commands.SequenceEqual(new[] { "KEYCODE_SLEEP" }));
+        usb = "";
+        var resume = power.Change(UsbScreenPowerState.Awake, now.AddSeconds(3));
+        await usbMissing.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        usb = serial;
+        await resume.WaitAsync(TimeSpan.FromSeconds(5));
+        await power.Change(UsbScreenPowerState.Suspended, now.AddSeconds(2.5));
+        check("Resume retries USB and ignores an older sleep notification", commands.SequenceEqual(new[]
+            { "KEYCODE_SLEEP", "KEYCODE_WAKEUP", "dismiss-keyguard" }));
+
+        await power.Change(UsbScreenPowerState.Suspended, now.AddSeconds(4));
+        usb = "";
+        usbMissing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var retry = power.Change(UsbScreenPowerState.Awake, now.AddSeconds(5));
+        await usbMissing.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var suspend = power.Change(UsbScreenPowerState.Suspended, now.AddSeconds(6));
+        await Task.WhenAll(retry, suspend).WaitAsync(TimeSpan.FromSeconds(5));
+        check("A new sleep cancels an outstanding USB wake retry", commands.SequenceEqual(new[]
+            { "KEYCODE_SLEEP", "KEYCODE_WAKEUP", "dismiss-keyguard", "KEYCODE_SLEEP" }));
     }
 }

@@ -83,7 +83,7 @@ internal sealed class CollectorTrayContext : ApplicationContext
                     if (adb is null) return;
                     icon?.ShowBalloonTip(5000, "正在绑定 USB 手机", "请在手机上允许这台电脑进行 USB 调试。", ToolTipIcon.Info);
                     var serial = await UsbScreenTask.EnableAsync(adb);
-                    MessageBox.Show($"已绑定 USB 手机 {serial}。开机时会唤醒并收起无密码锁屏，正常关机或重启时会熄屏。", "PC Telemetry");
+                    MessageBox.Show($"已绑定 USB 手机 {serial}。开机或从睡眠、休眠唤醒时会亮屏，电脑进入睡眠、休眠、关机或重启时会发送息屏指令。", "PC Telemetry");
                 }
                 usbScreen.Checked = UsbScreenTask.Exists();
             }
@@ -103,6 +103,11 @@ internal sealed class CollectorTrayContext : ApplicationContext
         icon = new NotifyIcon { Icon = SystemIcons.Application, Text = "PC Telemetry", Visible = true,
             ContextMenuStrip = menu };
         icon.DoubleClick += (_, _) => ShowPairing(options.Port);
+        try { UsbScreenTask.RefreshForCurrentCollector(); }
+        catch (Exception ex)
+        {
+            icon.ShowBalloonTip(6000, "USB 屏幕联动更新失败", ex.Message, ToolTipIcon.Warning);
+        }
         var driverPreference = new DriverSetupPreference(options.Directory);
         if (driverPreference.ShouldPrompt(PawnIoStatus.Read())) ShowDriverSetup(options.Directory);
         execution = Task.Run(() => runtime.RunAsync(cancellation.Token));

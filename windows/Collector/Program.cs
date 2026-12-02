@@ -11,7 +11,7 @@ public static class Program
             return UsbScreenSync.RunTestAsync(tool, args[2] == "test-wake", args is [_, _, _, "--allow-unbound"])
                 .GetAwaiter().GetResult();
         if (args is ["--usb-screen-sync", var adb, ..] && args.Length <= 3 && Path.IsPathFullyQualified(adb))
-            return UsbScreenSync.RunAsync(adb, args.Length == 3 && args[2] == "bind").GetAwaiter().GetResult();
+            return UsbScreenSync.RunAsync(adb, args is [_, _, "bind"], args is [_, _, "listen"]).GetAwaiter().GetResult();
         if (args.Length == 0 || args.Contains("--tray"))
         {
             if (!Elevation.IsAdministrator()) return Elevation.Restart(args);

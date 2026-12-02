@@ -9,8 +9,9 @@ internal sealed class UsbScreenSync(Func<string[], CancellationToken, Task<strin
 {
     internal const string PreferenceKey = @"Software\PcTelemetry\UsbScreen";
     internal const string ShutdownQuery = "*[System[Provider[@Name='User32'] and EventID=1074]]";
+    internal const string ModernStandbyQuery = "*[System[Provider[@Name='Microsoft-Windows-Kernel-Power'] and (EventID=506 or EventID=507)]]";
 
-    internal static async Task<int> RunAsync(string executable, bool bind)
+    internal static async Task<int> RunAsync(string executable, bool bind, bool listenOnly)
     {
         using var preference = Registry.CurrentUser.CreateSubKey(PreferenceKey);
         try
@@ -54,22 +55,24 @@ internal sealed class UsbScreenSync(Func<string[], CancellationToken, Task<strin
                 preference.SetValue("Serial", serial);
             }
             if (string.IsNullOrEmpty(serial)) return 1;
-            using (var window = CancellationTokenSource.CreateLinkedTokenSource(stopWake.Token))
+            using var power = new UsbScreenPower(screen, serial);
+            var started = DateTime.UtcNow;
+            using var standby = new EventLogWatcher(new EventLogQuery("System", PathType.LogName, ModernStandbyQuery));
+            standby.EventRecordWritten += (_, eventArgs) =>
             {
-                window.CancelAfter(TimeSpan.FromMinutes(2));
-                try
-                {
-                    while (!bind && !await screen.WakeAsync(serial, window.Token))
-                        await Task.Delay(2000, window.Token);
-                }
-                catch (OperationCanceledException) when (window.IsCancellationRequested) { }
-            }
+                using var record = eventArgs.EventRecord;
+                if (record?.TimeCreated is not { } time) return;
+                _ = power.Change(record.Id == 506 ? UsbScreenPowerState.Suspended : UsbScreenPowerState.Awake,
+                    time.ToUniversalTime());
+            };
+            standby.Enabled = true;
+            using var suspendResume = new UsbSuspendResumeNotifications(power);
+            _ = power.Change(UsbScreenPowerState.Awake, started,
+                sendCommand: !bind && !listenOnly && !stopWake.IsCancellationRequested);
             while (true)
             {
                 await shutdown.WaitAsync();
-                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(4));
-                try { await screen.SleepAsync(serial, deadline.Token); }
-                catch (OperationCanceledException) when (deadline.IsCancellationRequested) { }
+                await power.Change(UsbScreenPowerState.ShuttingDown, DateTime.UtcNow);
             }
         }
         catch (OperationCanceledException) { return 0; }
