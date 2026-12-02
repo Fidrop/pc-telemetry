@@ -1,5 +1,5 @@
-# PC Telemetry v1.0.1
-Windows Collector 和 Android Dashboard 提供 SPORT/HUD 仪表、三套 SPORT 布局、可选拾音，以及 USB 手机随电脑开关屏。[下载正式版](https://github.com/Fidrop/pc-telemetry/releases/latest) · [1.0.1 更新说明](docs/release-1.0.1.md) · [已知问题](docs/known-issues.md)
+# PC Telemetry v1.0.2
+Windows Collector 提供 WinUI 仪表、配对、USB 手机屏幕联动、投屏和相机预览。Android Dashboard 提供 SPORT/HUD 仪表、三套 SPORT 布局和可选拾音。[下载正式版](https://github.com/Fidrop/pc-telemetry/releases/latest) · [1.0.2 更新说明](docs/release-1.0.2.md) · [已知问题](docs/known-issues.md)
 
 项目公开仓库 https://github.com/Fidrop/pc-telemetry ，可匿名访问及克隆main分支，接续说明见docs/handoff.md。
 
@@ -47,4 +47,4 @@ Windows x64，安装.NET8 SDK（global.json约束8.0.4xx功能带）后，在Pow
 
 预览构建：scripts/publish-windows.ps1、scripts/build-android.ps1；运行scripts/package-deliverables.ps1生成带许可与校验的交付ZIP。工作集与模拟器帧耗时未达最终目标，请阅读已知问题。
 
-构建 Android 正式版使用 `scripts/build-android.ps1 -Configuration Release`。执行 `scripts/publish-windows.ps1 -Destination artifacts/PC-Telemetry-Windows-1.0.1` 后，可以用 `scripts/package-deliverables.ps1 -WindowsDirectory artifacts/PC-Telemetry-Windows-1.0.1 -AndroidConfiguration Release` 生成完整运行包。
+构建 Android 正式版使用 `scripts/build-android.ps1 -Configuration Release`。Windows 便携目录由 `scripts/publish-windows.ps1` 生成，MSI 安装包由 `scripts/build-windows-installer.ps1` 生成。[Windows 构建说明](windows/README.md)
